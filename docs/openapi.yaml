@@ -1,0 +1,151 @@
+openapi: 3.0.3
+
+info:
+  title: Tello Mission Control Hub API
+  description: API REST per consultar l'estat del servidor Broker.
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8082
+    description: Servidor local de desenvolupament
+
+paths: #contiene todas las rutas de nuestra API
+  /api/v1/queue: #dirección que utilizaremos para consultar la cola
+    get:
+      summary: Consultar la cua de torns
+      description: Retorna el pilot actual i els usuaris en espera.
+      operationId: getQueue
+      responses:
+        '200':
+          description: Cua de torns obtinguda correctament
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - pilotActual
+                  - cua
+                properties:
+                  pilotActual:
+                    type: string
+                    nullable: true
+                  cua:
+                    type: array
+                    items:
+                      type: string
+              example:
+                pilotActual: usuari1
+                cua:
+                  - usuari2
+                  - usuari3
+
+  /api/v1/history: #dirección que utilizaremos para consultar el historial de cada usuario
+    get:
+      summary: Consultar l'historial de comandes
+      description: Retorna el registre cronològic de les comandes executades.
+      operationId: getHistory
+      responses:
+        '200':
+          description: Historial obtingut correctament
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required:
+                    - id
+                    - usuari
+                    - comanda
+                    - dataHora
+                    - resposta
+                  properties:
+                    id:
+                      type: integer
+                      format: int64
+                    usuari:
+                      type: string
+                    comanda:
+                      type: string
+                    dataHora:
+                      type: string
+                      format: date-time
+                    resposta:
+                      type: string
+              example:
+                - id: 1
+                  usuari: usuari1
+                  comanda: takeoff
+                  dataHora: '2026-12-02T15:30:00Z'
+                  resposta: ok
+                - id: 2
+                  usuari: usuari1
+                  comanda: forward 50
+                  dataHora: '2026-12-02T15:30:05Z'
+                  resposta: ok
+
+  /api/v1/telemetry: #dirección que utilizaremos para consultar la telemtria del dron
+    get:
+      summary: Consultar la telemetria del dron
+      description: Retorna la darrera telemetria registrada del dron.
+      operationId: getTelemetry
+      responses:
+        '200':
+          description: Telemetria obtinguda correctament
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - bateria
+                  - altura
+                  - temperaturaMin
+                  - temperaturaMax
+                  - velocitatX
+                  - velocitatY
+                  - velocitatZ
+                properties:
+                  bateria:
+                    type: integer
+                    minimum: 0
+                    maximum: 100
+                    description: Percentatge de bateria
+                  altura:
+                    type: integer
+                    description: Altura en centimetres
+                  temperaturaMin:
+                    type: integer
+                    description: Temperatura minima en graus Celsius
+                  temperaturaMax:
+                    type: integer
+                    description: Temperatura maxima en graus Celsius
+                  velocitatX:
+                    type: integer
+                    description: Velocitat en l'eix X
+                  velocitatY:
+                    type: integer
+                    description: Velocitat en l'eix Y
+                  velocitatZ:
+                    type: integer
+                    description: Velocitat en l'eix Z
+              example:
+                bateria: 85
+                altura: 50
+                temperaturaMin: 20
+                temperaturaMax: 25
+                velocitatX: 10
+                velocitatY: 0
+                velocitatZ: 0
+        '503':
+          description: Encara no hi ha telemetria disponible
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - error
+                properties:
+                  error:
+                    type: string
+              example:
+                error: Telemetria no disponible
