@@ -1,0 +1,4 @@
+package drone
+
+class TelemetryReceiver {
+}
