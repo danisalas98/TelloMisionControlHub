@@ -1,6 +1,6 @@
 package detection
 
-import java.net.InetAddress
+import drone.DroneConnection
 
 class DroneDetector {
 
@@ -9,22 +9,29 @@ class DroneDetector {
         private const val TIMEOUT_MS = 2000
     }
 
-    /**
-     * Comprueba si el dron Tello parece estar disponible
-     * en la red.
-     */
+    // Comprova si el dron respon a una comanda UDP
     fun isTelloAvailable(): Boolean {
 
         return try {
+            val drone = DroneConnection(
+                host = TELLO_IP,
+                timeoutMs = TIMEOUT_MS
+            )
 
-            val address = InetAddress.getByName(TELLO_IP)
+            try {
+                // Intenta activar el mode SDK del dron
+                val response = drone.sendCommand("command")
 
-            address.isReachable(TIMEOUT_MS)
+                // Comprova si el dron ha respost correctament
+                response == "ok"
+
+            } finally {
+                // Tanca el socket després de la comprovació
+                drone.close()
+            }
 
         } catch (e: Exception) {
-
-            println("Error detectando el Tello: ${e.message}")
-
+            println("Error detectant el Tello: ${e.message}")
             false
         }
     }

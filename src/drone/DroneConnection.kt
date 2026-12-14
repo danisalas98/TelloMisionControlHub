@@ -9,7 +9,8 @@ import java.net.SocketTimeoutException
 
 class DroneConnection(
     private val host: String = "192.168.10.1",
-    private val port: Int = 8889
+    private val port: Int = 8889,
+    private val timeoutMs: Int = 5000
 ) {
     // Converteix l'adreça de text en un objecte InetAddress
     private val address = InetAddress.getByName(host)
@@ -21,8 +22,8 @@ class DroneConnection(
         // Limita la comunicació a l'adreça i port del dron
         socket.connect(address, port)
 
-        // Temps màxim d'espera per rebre una resposta
-        socket.soTimeout = 5000
+        // Estableix el temps màxim d'espera d'una resposta
+        socket.soTimeout = timeoutMs
     }
 
     // Evita executar diverses comandes simultàniament
