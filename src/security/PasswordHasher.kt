@@ -1,4 +1,3 @@
-
 package security
 
 import java.security.MessageDigest

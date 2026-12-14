@@ -1,4 +1,3 @@
-
 package detection
 
 import java.net.InetAddress
