@@ -3,9 +3,12 @@ package server
 import java.net.InetSocketAddress
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLServerSocket
+import java.net.SocketException
+import drone.DroneManager
 
 class BrokerServer(
     private val sslContext: SSLContext,
+    private val droneManager: DroneManager,
     private val port: Int = 9000
 ) {
 
@@ -26,7 +29,17 @@ class BrokerServer(
 
         while (!socket.isClosed) {
 
-            val clientSocket = socket.accept() as javax.net.ssl.SSLSocket
+            val clientSocket = try {
+                socket.accept() as javax.net.ssl.SSLSocket
+            } catch (e: SocketException) {
+
+                // Finalitza el bucle si el servidor s'ha tancat
+                if (socket.isClosed) {
+                    break
+                }
+
+                throw e
+            }
 
             println("Nuevo cliente conectado")
 
