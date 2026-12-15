@@ -4,14 +4,15 @@ import java.net.InetSocketAddress
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLServerSocket
 import java.net.SocketException
-import drone.DroneManager
+import broker.BrokerCoordinator
 
 class BrokerServer(
     private val sslContext: SSLContext,
-    private val droneManager: DroneManager,
+    private val coordinator: BrokerCoordinator,
     private val port: Int = 9000
 ) {
 
+    @Volatile
     private var serverSocket: SSLServerSocket? = null
 
     fun start() {
@@ -19,11 +20,11 @@ class BrokerServer(
         val socket = sslContext.serverSocketFactory
             .createServerSocket() as SSLServerSocket
 
+        serverSocket = socket
+        check(coordinator.isRunning)
         socket.bind(InetSocketAddress(port))
 
         socket.enabledProtocols = arrayOf("TLSv1.3", "TLSv1.2")
-
-        serverSocket = socket
 
         println("Broker iniciado en puerto $port")
 
