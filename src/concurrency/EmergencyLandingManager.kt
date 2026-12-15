@@ -21,7 +21,7 @@ class EmergencyLandingManager(
         // Aquesta versió només està validada amb el simulador
         if (droneManager.mode != DroneMode.SIMULATED) {
 
-            println("Aterratge no validat per al mode real")
+            println("No es pot confirmar l’aterratge sense el simulador actiu")
 
             return@withLock false
         }
