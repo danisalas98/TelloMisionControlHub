@@ -123,11 +123,11 @@ class FlightQueueManager {
         isTokenValid(sessionId, token)
     }
 
-    // Executa una operació d'enviament si el token és vàlid
+    // Executa una operació si el token continua sent vàlid
     internal suspend fun executeIfAuthorized(
         sessionId: UUID,
         token: String,
-        action: () -> Unit
+        action: (FlightSession) -> Unit
     ): Boolean = mutex.withLock {
 
         // Comprova que el client continuï autoritzat
@@ -135,8 +135,11 @@ class FlightQueueManager {
             return@withLock false
         }
 
-        // Executa l'enviament sense alliberar el Mutex
-        action()
+        // Obté la sessió de vol activa
+        val session = activeSession ?: return@withLock false
+
+        // Executa l'operació proporcionant la sessió
+        action(session)
 
         true
     }

@@ -17,6 +17,10 @@ class FlightCommandManager(
     private val droneManager: DroneManager,
     private val queueManager: FlightQueueManager,
 
+    // Gestor de l'historial de comandes
+    private val historyManager: CommandHistoryManager =
+        CommandHistoryManager(),
+
     // Notifica la revocació provocada per un error UDP
     private val onRevoked: suspend (
         FlightSession,
@@ -63,18 +67,25 @@ class FlightCommandManager(
 
                     var sendError: String? = null
 
+                    // Guarda el nom del pilot autoritzat
+                    var username: String? = null
+
                     // Valida el token i envia el paquet
                     // dins de la mateixa secció crítica
                     val authorized =
                         queueManager.executeIfAuthorized(
                             sessionId,
                             token
-                        ) {
+                        ) { session ->
 
                             // Comprova la cancel·lació
                             // abans d'enviar el paquet
                             callerContext.ensureActive()
 
+                            // Obté el nom de la sessió validada
+                            username = session.username
+
+                            // Envia la comanda UDP
                             sendError =
                                 droneManager.sendPacket(command)
                         }
@@ -84,13 +95,12 @@ class FlightCommandManager(
                         return@withContext CommandResult.InvalidToken
                     }
 
-                    // Si l'enviament ha fallat, utilitza l'error
-                    // En cas contrari, espera la resposta UDP
+                    // Obté la resposta o l'error d'enviament
                     val response = sendError
                         ?: droneManager.receiveResponse()
 
                     // Classifica la resposta del dispositiu
-                    when (response) {
+                    val result = when (response) {
 
                         "timeout",
                         "unreachable",
@@ -117,6 +127,17 @@ class FlightCommandManager(
                             CommandResult.Success(response)
                         }
                     }
+
+                    // Registra la comanda autoritzada
+                    // i la resposta rebuda
+                    historyManager.addCommand(
+                        username = checkNotNull(username),
+                        command = command,
+                        response = response
+                    )
+
+                    // Retorna el resultat al client
+                    result
                 }
             }
 

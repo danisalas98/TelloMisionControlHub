@@ -9,8 +9,11 @@ servers:
   - url: http://localhost:8082
     description: Servidor local de desenvolupament
 
-paths: #contiene todas las rutas de nuestra API
-  /api/v1/queue: #dirección que utilizaremos para consultar la cola
+# Rutes disponibles de l'API REST
+paths:
+
+  # Consulta de la cua de torns
+  /api/v1/queue:
     get:
       summary: Consultar la cua de torns
       description: Retorna el pilot actual i els usuaris en espera.
@@ -38,11 +41,14 @@ paths: #contiene todas las rutas de nuestra API
                 cua:
                   - usuari2
                   - usuari3
+        '500':
+          $ref: '#/components/responses/InternalError'
 
-  /api/v1/history: #dirección que utilizaremos para consultar el historial de cada usuario
+  # Consulta de l'historial de comandes
+  /api/v1/history:
     get:
       summary: Consultar l'historial de comandes
-      description: Retorna el registre cronològic de les comandes executades.
+      description: Retorna el registre cronològic dels intents de comandes autoritzades i les seves respostes.
       operationId: getHistory
       responses:
         '200':
@@ -80,11 +86,14 @@ paths: #contiene todas las rutas de nuestra API
                   resposta: ok
                 - id: 2
                   usuari: usuari1
-                  comanda: forward 50
+                  comanda: height?
                   dataHora: '2026-12-02T15:30:05Z'
-                  resposta: ok
+                  resposta: 50cm
+        '500':
+          $ref: '#/components/responses/InternalError'
 
-  /api/v1/telemetry: #dirección que utilizaremos para consultar la telemtria del dron
+  # Consulta de la darrera telemetria registrada
+  /api/v1/telemetry:
     get:
       summary: Consultar la telemetria del dron
       description: Retorna la darrera telemetria registrada del dron.
@@ -112,13 +121,13 @@ paths: #contiene todas las rutas de nuestra API
                     description: Percentatge de bateria
                   altura:
                     type: integer
-                    description: Altura en centimetres
+                    description: Altura en centímetres
                   temperaturaMin:
                     type: integer
-                    description: Temperatura minima en graus Celsius
+                    description: Temperatura mínima en graus Celsius
                   temperaturaMax:
                     type: integer
-                    description: Temperatura maxima en graus Celsius
+                    description: Temperatura màxima en graus Celsius
                   velocitatX:
                     type: integer
                     description: Velocitat en l'eix X
@@ -141,11 +150,29 @@ paths: #contiene todas las rutas de nuestra API
           content:
             application/json:
               schema:
-                type: object
-                required:
-                  - error
-                properties:
-                  error:
-                    type: string
+                $ref: '#/components/schemas/Error'
               example:
                 error: Telemetria no disponible
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+# Components reutilitzables del contracte
+components:
+  schemas:
+    Error:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+
+  responses:
+    InternalError:
+      description: Error intern del servidor
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Error intern del servidor
