@@ -123,6 +123,24 @@ class FlightQueueManager {
         isTokenValid(sessionId, token)
     }
 
+    // Executa una operació d'enviament si el token és vàlid
+    internal suspend fun executeIfAuthorized(
+        sessionId: UUID,
+        token: String,
+        action: () -> Unit
+    ): Boolean = mutex.withLock {
+
+        // Comprova que el client continuï autoritzat
+        if (!isTokenValid(sessionId, token)) {
+            return@withLock false
+        }
+
+        // Executa l'enviament sense alliberar el Mutex
+        action()
+
+        true
+    }
+
     // Allibera voluntàriament el torn del pilot actual
     suspend fun releaseTurn(
         sessionId: UUID,
@@ -224,6 +242,17 @@ class FlightQueueManager {
 
         return session
     }
+
+    // Bloqueja els nous torns quan el dron no està disponible
+    suspend fun markDroneUnavailable(): FlightSession? =
+        mutex.withLock {
+
+            // Impedeix concedir nous torns
+            droneAvailable = false
+
+            // Revoca el pilot actual si existeix
+            revokeActiveSession()
+        }
 
     // Indica que el dron torna a estar en condicions segures
     // i permet concedir el torn al següent client de la cua
