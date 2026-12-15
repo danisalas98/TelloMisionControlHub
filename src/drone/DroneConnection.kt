@@ -12,13 +12,15 @@ class DroneConnection(
     private val port: Int = 8889,
     private val timeoutMs: Int = 5000
 ) {
-    // Converteix l'adreça de text en un objecte InetAddress
+
+    // Adreça IP del dispositiu
     private val address = InetAddress.getByName(host)
 
-    // Crea un socket UDP amb un port local automàtic
+    // Socket UDP per enviar comandes i rebre respostes
     private val socket = DatagramSocket()
 
     init {
+
         // Limita la comunicació a l'adreça i port del dron
         socket.connect(address, port)
 
@@ -26,57 +28,111 @@ class DroneConnection(
         socket.soTimeout = timeoutMs
     }
 
-    // Evita executar diverses comandes simultàniament
-    @Synchronized
-    fun sendCommand(command: String): String {
+    // Envia un paquet UDP sense esperar la resposta
+    internal fun sendPacket(command: String): String? {
 
+        // Comprova que el socket estigui disponible
         if (socket.isClosed) {
             return "connection_error"
         }
 
         return try {
-            // Converteix la comanda en bytes
+
+            // Converteix la comanda en un array de bytes
             val data = command.toByteArray(Charsets.UTF_8)
 
-            // Crea i envia el paquet UDP
-            val sendPacket = DatagramPacket(
+            // Crea el paquet UDP
+            val packet = DatagramPacket(
                 data,
                 data.size,
                 address,
                 port
             )
 
-            socket.send(sendPacket)
+            // Envia el paquet al dispositiu
+            socket.send(packet)
 
-            // Prepara un buffer per rebre la resposta
-            val buffer = ByteArray(1024)
-            val receivePacket = DatagramPacket(buffer, buffer.size)
-
-            socket.receive(receivePacket)
-
-            // Converteix la resposta en text
-            String(
-                receivePacket.data,
-                receivePacket.offset,
-                receivePacket.length,
-                Charsets.UTF_8
-            ).trim()
-
-        } catch (e: SocketTimeoutException) {
-            socket.close()
-            "timeout"
+            // Null indica que no hi ha hagut cap error d'enviament
+            null
 
         } catch (e: PortUnreachableException) {
+
             socket.close()
             "unreachable"
 
         } catch (e: IOException) {
+
             socket.close()
             "connection_error"
         }
     }
 
-    // Tanca el socket i allibera els recursos
+    // Espera i retorna la resposta del dispositiu
+    internal fun receiveResponse(): String {
+
+        // Comprova que el socket estigui disponible
+        if (socket.isClosed) {
+            return "connection_error"
+        }
+
+        return try {
+
+            // Reserva espai per emmagatzemar la resposta
+            val buffer = ByteArray(1024)
+
+            // Crea el paquet que rebrà les dades
+            val packet = DatagramPacket(
+                buffer,
+                buffer.size
+            )
+
+            // Espera la resposta UDP
+            socket.receive(packet)
+
+            // Converteix les dades rebudes en text
+            String(
+                packet.data,
+                packet.offset,
+                packet.length,
+                Charsets.UTF_8
+            ).trim()
+
+        } catch (e: SocketTimeoutException) {
+
+            // Tanca el socket per evitar respostes antigues
+            socket.close()
+            "timeout"
+
+        } catch (e: PortUnreachableException) {
+
+            socket.close()
+            "unreachable"
+
+        } catch (e: IOException) {
+
+            socket.close()
+            "connection_error"
+        }
+    }
+
+    // Envia una comanda i espera la resposta
+    // Manté la compatibilitat amb el codi anterior
+    @Synchronized
+    fun sendCommand(command: String): String {
+
+        // Intenta enviar el paquet
+        val error = sendPacket(command)
+
+        // Si hi ha hagut un error, el retorna directament
+        if (error != null) {
+            return error
+        }
+
+        // Si l'enviament ha funcionat, espera la resposta
+        return receiveResponse()
+    }
+
+    // Tanca el socket UDP
     fun close() {
         socket.close()
     }

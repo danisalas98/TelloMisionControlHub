@@ -4,11 +4,15 @@ import detection.DroneDetector
 import model.DroneMode
 import model.Telemetria
 import simulator.SimulatorManager
+import kotlinx.coroutines.sync.Mutex
 
 class DroneManager {
 
     private val detector = DroneDetector()
     private val simulatorManager = SimulatorManager()
+
+    // Serialitza les comandes UDP i els aterratges de seguretat
+    internal val commandMutex = Mutex()
 
     @Volatile
     private var droneConnection: DroneConnection? = null
@@ -80,6 +84,22 @@ class DroneManager {
     // Envia una comanda al dispositiu seleccionat
     fun sendCommand(command: String): String {
         return droneConnection?.sendCommand(command)
+            ?: "connection_error"
+    }
+
+    // Envia una comanda UDP sense esperar la resposta
+    internal fun sendPacket(command: String): String? {
+
+        val connection = droneConnection
+            ?: return "connection_error"
+
+        return connection.sendPacket(command)
+    }
+
+    // Espera la resposta de la comanda enviada
+    internal fun receiveResponse(): String {
+
+        return droneConnection?.receiveResponse()
             ?: "connection_error"
     }
 
