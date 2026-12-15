@@ -9,7 +9,9 @@ import security.TokenValidator
 import java.time.Instant
 import java.util.UUID
 
-class FlightQueueManager {
+class FlightQueueManager(
+    private val canControl: (UUID) -> Boolean = { true }
+) {
 
     // Protegeix les dades compartides entre les corrutines
     private val mutex = Mutex()
@@ -57,7 +59,7 @@ class FlightQueueManager {
         // la cua està buida i el dron està disponible
         if (activeSession == null &&
             queue.isEmpty() &&
-            droneAvailable
+            droneAvailable && canControl(sessionId)
         ) {
             val session = FlightSession(
                 sessionId = sessionId,
@@ -102,7 +104,7 @@ class FlightQueueManager {
         val session = activeSession ?: return false
 
         // Comprova que el token pertanyi a la sessió del client
-        if (session.sessionId != sessionId) {
+        if (session.sessionId != sessionId || !canControl(sessionId)) {
             return false
         }
 
@@ -229,6 +231,10 @@ class FlightQueueManager {
         }
 
         // Extreu el primer client de la cua FIFO
+        if (!canControl(queue.first().first)) {
+            droneAvailable = false
+            return null
+        }
         val nextClient = queue.removeFirst()
 
         // Crea una nova sessió amb un token i una caducitat nous

@@ -13,76 +13,93 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import model.Telemetria
+import java.util.concurrent.TimeUnit
 
 class TelemetryService(
     private val droneManager: DroneManager,
     private val droneHealthMonitor: DroneHealthMonitor
 ) {
 
-    // Flux compartit de telemetria modificable internament
+    // Guarda les dades de telemetria i el moment de recepció
+    private data class TelemetrySample(
+        val data: Telemetria,
+        val receivedAt: Long
+    )
+
+    // Última mostra rebuda, compartida entre diferents fils
+    @Volatile
+    private var latestSample: TelemetrySample? = null
+
+    // Temps màxim durant el qual considerem recent una mostra
+    private val maxAgeNanos =
+        TimeUnit.SECONDS.toNanos(5)
+
+    // Flux compartit de telemetria
     private val _telemetry = MutableSharedFlow<Telemetria>(
         replay = 1,
         extraBufferCapacity = 10,
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
 
-    // Flux públic de només lectura
+    // Els altres components només poden llegir el flux
     val telemetry: SharedFlow<Telemetria> =
         _telemetry.asSharedFlow()
 
-    // Referència a la corrutina de recepció
+    // Corrutina encarregada de rebre la telemetria
     private var telemetryJob: Job? = null
 
     // Inicia la recepció contínua de telemetria
     @Synchronized
     fun start(scope: CoroutineScope) {
 
-        // Evita iniciar diverses corrutines de recepció
+        // Evita iniciar el servei dues vegades
         if (telemetryJob?.isCompleted == false) {
             return
         }
 
-        // Reinicia el monitor de comunicació
+        // Reinicia les dades i el monitor de comunicació
+        latestSample = null
         droneHealthMonitor.reset()
 
-        // Executa la recepció UDP en un dispatcher d'E/S
         telemetryJob = scope.launch(Dispatchers.IO) {
 
             println("Servei de telemetria iniciat")
 
             try {
 
-                // Rep telemetria mentre la corrutina estigui activa
                 while (isActive) {
 
+                    // Rep les dades UDP del dron
                     val data = droneManager.receiveTelemetry()
 
-                    // Comprova que la telemetria sigui vàlida
                     if (data != null) {
 
-                        // Actualitza el monitor de comunicació
+                        // Guarda les dades i el moment de recepció
+                        latestSample = TelemetrySample(
+                            data,
+                            System.nanoTime()
+                        )
+
+                        // Indica que el dron continua comunicant-se
                         droneHealthMonitor.recordTelemetry()
 
-                        // Distribueix la telemetria als consumidors
+                        // Distribueix les dades als consumidors
                         _telemetry.emit(data)
 
                     } else {
 
-                        // Evita un bucle constant si no hi ha dades
+                        // Evita un bucle constant sense dades
                         delay(100)
                     }
                 }
 
             } catch (e: CancellationException) {
 
-                // Respecta la cancel·lació de la corrutina
                 throw e
 
             } catch (e: Exception) {
 
-                // Mostra l'error només si la corrutina continua activa
                 if (isActive) {
-
                     println(
                         "Error rebent telemetria: ${e.message}"
                     )
@@ -90,7 +107,6 @@ class TelemetryService(
 
             } finally {
 
-                // Invalida el monitor quan finalitza la recepció
                 droneHealthMonitor.reset()
 
                 println("Servei de telemetria aturat")
@@ -98,13 +114,44 @@ class TelemetryService(
         }
     }
 
-    // Retorna l'última telemetria registrada
+    // Retorna l'última telemetria registrada per a l'API REST
     fun getLatestTelemetry(): Telemetria? {
 
-        return telemetry.replayCache.lastOrNull()
+        return latestSample?.data
     }
 
-    // Sol·licita la cancel·lació de la corrutina
+    // Retorna la telemetria només si encara és recent
+    // Opcionalment, comprova que sigui posterior a un moment concret
+    fun getFreshTelemetry(
+        afterNanos: Long? = null
+    ): Telemetria? {
+
+        val sample = latestSample ?: return null
+
+        // Comprova l'antiguitat de la mostra
+        val age = System.nanoTime() - sample.receivedAt
+
+        if (age >= maxAgeNanos) {
+            return null
+        }
+
+        // Comprova que el dron continuï disponible
+        if (!droneHealthMonitor.isAvailable()) {
+            return null
+        }
+
+        // Si indiquem un moment concret, la mostra ha de ser posterior
+        if (
+            afterNanos != null &&
+            sample.receivedAt - afterNanos <= 0
+        ) {
+            return null
+        }
+
+        return sample.data
+    }
+
+    // Atura la corrutina de recepció
     @Synchronized
     fun stop() {
 

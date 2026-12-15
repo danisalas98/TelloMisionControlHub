@@ -1,4 +1,5 @@
-import drone.DroneManager
+import broker.BrokerCoordinator
+import kotlinx.coroutines.runBlocking
 import security.TlsConfig
 import server.BrokerServer
 
@@ -14,35 +15,41 @@ fun main() {
         brokerPassword.toCharArray()
     )
 
-    // Crea el gestor del dron
-    val droneManager = DroneManager()
+    // Crea el coordinador central
+    val coordinator = BrokerCoordinator()
 
     // Crea el servidor Broker
     val brokerServer = BrokerServer(
         sslContext = serverContext,
-        droneManager = droneManager,
+        coordinator = coordinator,
         port = 9000
     )
+
+    fun shutdown() {
+        try {
+            brokerServer.stop()
+        } finally {
+            runBlocking { coordinator.stop() }
+        }
+    }
 
     // Registra el tancament controlat del sistema
     Runtime.getRuntime().addShutdownHook(
         Thread {
             println("Aturant el sistema...")
 
-            brokerServer.stop()
-            droneManager.stop()
+            shutdown()
         }
     )
 
     try {
         // Detecta el dron i inicia el dispositiu corresponent
-        droneManager.start()
+        runBlocking { coordinator.start() }
 
         // Inicia el servidor TCP segur
         brokerServer.start()
 
     } finally {
-        brokerServer.stop()
-        droneManager.stop()
+        shutdown()
     }
 }

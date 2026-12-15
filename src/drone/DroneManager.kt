@@ -6,7 +6,7 @@ import model.Telemetria
 import simulator.SimulatorManager
 import kotlinx.coroutines.sync.Mutex
 
-class DroneManager {
+class DroneManager(private val simulatorOnly: Boolean = false) {
 
     private val detector = DroneDetector()
     private val simulatorManager = SimulatorManager()
@@ -38,7 +38,9 @@ class DroneManager {
             val selectedMode: DroneMode
             val host: String
 
-            if (detector.isTelloAvailable()) {
+            // Les proves poden ometre qualsevol contacte amb la xarxa del dron real.
+            val forceSimulation = simulatorOnly || java.lang.Boolean.getBoolean("tello.simulatorOnly")
+            if (!forceSimulation && detector.isTelloAvailable()) {
 
                 println("Dron real detectat")
 
@@ -47,7 +49,7 @@ class DroneManager {
 
             } else {
 
-                println("Dron real no disponible")
+                if (!forceSimulation) println("Dron real no disponible")
                 println("Iniciant el simulador...")
 
                 simulatorManager.start()

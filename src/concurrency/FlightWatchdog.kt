@@ -35,9 +35,15 @@ class FlightWatchdog(
         private const val CHECK_INTERVAL_MS = 250L
     }
 
-    // Inicia la supervisió automàtica
+    // El coordinador agrupa les comprovacions i la promoció en una sola secció crítica.
+    internal suspend fun checkOnce() {
+        checkDroneHealth()
+        checkConnections()
+        checkTurnExpiration()
+    }
+
     @Synchronized
-    fun start(scope: CoroutineScope) {
+    fun start(scope: CoroutineScope, tick: suspend () -> Unit = { checkOnce() }) {
 
         // Evita iniciar diversos watchdogs
         if (watchdogJob?.isCompleted == false) {
@@ -53,16 +59,8 @@ class FlightWatchdog(
                 // Manté la supervisió mentre estigui actiu
                 while (isActive) {
 
-                    // Comprova l'estat de la comunicació amb el dron
-                    checkDroneHealth()
+                    tick()
 
-                    // Comprova les connexions dels clients
-                    checkConnections()
-
-                    // Comprova la caducitat del torn actual
-                    checkTurnExpiration()
-
-                    // Suspèn la corrutina abans de repetir
                     delay(CHECK_INTERVAL_MS)
                 }
 

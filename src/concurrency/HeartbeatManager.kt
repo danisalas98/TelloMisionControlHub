@@ -13,7 +13,7 @@ class HeartbeatManager(
     private val mutex = Mutex()
 
     // Emmagatzema l'últim heartbeat de cada client
-    private val clients = mutableMapOf<UUID, Long>()
+    private val clients = java.util.concurrent.ConcurrentHashMap<UUID, Long>()
 
     // Converteix el temps màxim d'espera a nanosegons
     private val timeoutNanos =
@@ -38,6 +38,12 @@ class HeartbeatManager(
     }
 
     // Actualitza l'últim heartbeat rebut d'un client
+    // Consulta sense suspensió per validar el client just abans de l'enviament UDP.
+    fun isConnected(sessionId: UUID): Boolean {
+        val last = clients[sessionId] ?: return false
+        return System.nanoTime() - last < timeoutNanos
+    }
+
     suspend fun heartbeat(
         sessionId: UUID
     ): Boolean = mutex.withLock {
