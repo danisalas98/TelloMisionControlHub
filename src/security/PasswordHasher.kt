@@ -66,8 +66,8 @@ class PasswordHasher {
     }
 }
 
-// Datos que tendremos que guardar para cada usuario
+// Dades que guardarem per a cada usuari
 data class PasswordData(
-    val salt: String,
-    val hash: String
+    var salt: String = "",
+    var hash: String = ""
 )
