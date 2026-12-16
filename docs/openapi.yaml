@@ -1,0 +1,178 @@
+openapi: 3.0.3
+
+info:
+  title: Tello Mission Control Hub API
+  description: API REST per consultar l'estat del servidor Broker.
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8082
+    description: Servidor local de desenvolupament
+
+# Rutes disponibles de l'API REST
+paths:
+
+  # Consulta de la cua de torns
+  /api/v1/queue:
+    get:
+      summary: Consultar la cua de torns
+      description: Retorna el pilot actual i els usuaris en espera.
+      operationId: getQueue
+      responses:
+        '200':
+          description: Cua de torns obtinguda correctament
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - pilotActual
+                  - cua
+                properties:
+                  pilotActual:
+                    type: string
+                    nullable: true
+                  cua:
+                    type: array
+                    items:
+                      type: string
+              example:
+                pilotActual: usuari1
+                cua:
+                  - usuari2
+                  - usuari3
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # Consulta de l'historial de comandes
+  /api/v1/history:
+    get:
+      summary: Consultar l'historial de comandes
+      description: Retorna el registre cronològic dels intents de comandes autoritzades i les seves respostes.
+      operationId: getHistory
+      responses:
+        '200':
+          description: Historial obtingut correctament
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required:
+                    - id
+                    - usuari
+                    - comanda
+                    - dataHora
+                    - resposta
+                  properties:
+                    id:
+                      type: integer
+                      format: int64
+                    usuari:
+                      type: string
+                    comanda:
+                      type: string
+                    dataHora:
+                      type: string
+                      format: date-time
+                    resposta:
+                      type: string
+              example:
+                - id: 1
+                  usuari: usuari1
+                  comanda: takeoff
+                  dataHora: '2026-12-02T15:30:00Z'
+                  resposta: ok
+                - id: 2
+                  usuari: usuari1
+                  comanda: height?
+                  dataHora: '2026-12-02T15:30:05Z'
+                  resposta: 50cm
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # Consulta de la darrera telemetria registrada
+  /api/v1/telemetry:
+    get:
+      summary: Consultar la telemetria del dron
+      description: Retorna la darrera telemetria registrada del dron.
+      operationId: getTelemetry
+      responses:
+        '200':
+          description: Telemetria obtinguda correctament
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - bateria
+                  - altura
+                  - temperaturaMin
+                  - temperaturaMax
+                  - velocitatX
+                  - velocitatY
+                  - velocitatZ
+                properties:
+                  bateria:
+                    type: integer
+                    minimum: 0
+                    maximum: 100
+                    description: Percentatge de bateria
+                  altura:
+                    type: integer
+                    description: Altura en centímetres
+                  temperaturaMin:
+                    type: integer
+                    description: Temperatura mínima en graus Celsius
+                  temperaturaMax:
+                    type: integer
+                    description: Temperatura màxima en graus Celsius
+                  velocitatX:
+                    type: integer
+                    description: Velocitat en l'eix X
+                  velocitatY:
+                    type: integer
+                    description: Velocitat en l'eix Y
+                  velocitatZ:
+                    type: integer
+                    description: Velocitat en l'eix Z
+              example:
+                bateria: 85
+                altura: 50
+                temperaturaMin: 20
+                temperaturaMax: 25
+                velocitatX: 10
+                velocitatY: 0
+                velocitatZ: 0
+        '503':
+          description: Encara no hi ha telemetria disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Telemetria no disponible
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+# Components reutilitzables del contracte
+components:
+  schemas:
+    Error:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+
+  responses:
+    InternalError:
+      description: Error intern del servidor
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Error intern del servidor

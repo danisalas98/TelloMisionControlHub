@@ -22,8 +22,8 @@ l'accés concurrent a un dron DJI Tello o al seu simulador UDP.
 ## Autors
 
 - Daniel Salas Collado
-- Nom del segon alumne
+- Marc Sanchez Lorenzo
 
 ## Estat del projecte
 
-En desenvolupament.
+Implementació principal completada i proves d'integració superades en mode simulat.
