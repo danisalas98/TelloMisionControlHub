@@ -1,8 +1,8 @@
 # Protocol de comunicació TCP
 
 **Projecte:** Tello Mission Control Hub  
-**Versió:** 1.1  
-**Estat:** Disseny
+**Versió:** 1.2
+**Estat:** Implementat i validat en mode simulat
 
 ## 1. Introducció
 
