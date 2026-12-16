@@ -1,18 +1,32 @@
+
 package security
 
 class CommandValidator {
 
-    // Comandes que permet el simulador actual
     private val allowedCommands = setOf(
         "takeoff",
         "land",
+        "stop",
         "battery?",
         "height?"
     )
 
-    // Comprova si una comanda està permesa
+    private val movementPattern =
+        Regex("^(up|down|left|right|forward|back) (\\d{1,3})$")
+
     fun isValid(command: String): Boolean {
 
-        return command in allowedCommands
+        val cleanCommand = command.trim().lowercase()
+
+        if (cleanCommand in allowedCommands) {
+            return true
+        }
+
+        val match = movementPattern.matchEntire(cleanCommand)
+            ?: return false
+
+        val distance = match.groupValues[2].toInt()
+
+        return distance in 20..500
     }
 }

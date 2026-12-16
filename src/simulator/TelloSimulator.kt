@@ -1,3 +1,4 @@
+
 package simulator
 
 import java.net.DatagramPacket
@@ -8,28 +9,28 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 fun main() = runBlocking {
+
     val address = InetAddress.getByName("127.0.0.1")
     val port = 8889
 
     val socket = DatagramSocket(port, address)
     val telemetrySocket = DatagramSocket()
 
-    // Estat inicial del dron simulat
     var sdkMode = false
     var isFlying = false
     var battery = 100
     var height = 0
 
-    // Protegeix l'estat compartit del dron
     val mutex = Mutex()
 
     println("Simulador Tello iniciat")
 
-    // Corrutina encarregada d'enviar telemetria
     val telemetryJob = launch(Dispatchers.IO) {
+
         while (isActive) {
 
             val telemetry = mutex.withLock {
+
                 if (sdkMode) {
                     "vgx:0;vgy:0;vgz:0;" +
                             "templ:20;temph:25;" +
@@ -40,6 +41,7 @@ fun main() = runBlocking {
             }
 
             if (telemetry != null) {
+
                 val data = telemetry.toByteArray(Charsets.UTF_8)
 
                 val packet = DatagramPacket(
@@ -57,11 +59,12 @@ fun main() = runBlocking {
     }
 
     try {
+
         while (isActive) {
+
             val buffer = ByteArray(1024)
             val receivePacket = DatagramPacket(buffer, buffer.size)
 
-            // Espera una comanda del client
             socket.receive(receivePacket)
 
             val command = String(
@@ -69,13 +72,14 @@ fun main() = runBlocking {
                 receivePacket.offset,
                 receivePacket.length,
                 Charsets.UTF_8
-            ).trim()
+            ).trim().lowercase()
 
-            println("Comanda rebuda: $command")
+            println("[Simulador] Comanda rebuda: $command")
 
-            // Processa la comanda protegint l'estat compartit
             val response = mutex.withLock {
+
                 when {
+
                     command == "command" -> {
                         sdkMode = true
                         "ok"
@@ -88,6 +92,7 @@ fun main() = runBlocking {
                     command == "height?" -> "${height}cm"
 
                     command == "takeoff" -> {
+
                         if (isFlying || battery <= 0) {
                             "error"
                         } else {
@@ -99,6 +104,7 @@ fun main() = runBlocking {
                     }
 
                     command == "land" -> {
+
                         if (!isFlying) {
                             "error"
                         } else {
@@ -109,7 +115,65 @@ fun main() = runBlocking {
                         }
                     }
 
-                    else -> "error"
+                    command == "stop" -> {
+
+                        if (!isFlying) "error" else "ok"
+                    }
+
+                    else -> {
+
+                        val movementPattern =
+                            Regex("^(up|down|left|right|forward|back) (\\d{1,3})$")
+
+                        val match =
+                            movementPattern.matchEntire(command)
+
+                        if (match == null) {
+                            "error"
+                        } else {
+
+                            val direction = match.groupValues[1]
+                            val distance = match.groupValues[2].toInt()
+
+                            if (!isFlying ||
+                                distance !in 20..500
+                            ) {
+                                "error"
+                            } else {
+
+                                when (direction) {
+
+                                    "up" -> {
+                                        if (height + distance > 500) {
+                                            "error"
+                                        } else {
+                                            height += distance
+                                            battery = (battery - 1).coerceAtLeast(0)
+                                            "ok"
+                                        }
+                                    }
+
+                                    "down" -> {
+                                        if (height - distance < 20) {
+                                            "error"
+                                        } else {
+                                            height -= distance
+                                            battery = (battery - 1).coerceAtLeast(0)
+                                            "ok"
+                                        }
+                                    }
+
+                                    "left", "right",
+                                    "forward", "back" -> {
+                                        battery = (battery - 1).coerceAtLeast(0)
+                                        "ok"
+                                    }
+
+                                    else -> "error"
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -124,7 +188,9 @@ fun main() = runBlocking {
 
             socket.send(sendPacket)
         }
+
     } finally {
+
         telemetryJob.cancel()
         telemetrySocket.close()
         socket.close()
