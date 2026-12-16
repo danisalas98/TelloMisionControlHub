@@ -1,4 +1,3 @@
-
 package client
 
 import com.google.gson.JsonObject
@@ -90,6 +89,9 @@ class ClientMenu(
             ?.asBoolean ?: false
 
         println(response.get("message")?.asString ?: "Sin respuesta")
+
+        // Activa los PING automáticos para que el Broker no nos desconecte
+        if (success) client.markAuthenticated()
 
         return success
     }
