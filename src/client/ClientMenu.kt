@@ -8,289 +8,213 @@ class ClientMenu(
 ) {
 
     private val scanner = Scanner(System.`in`)
-
-    // Token que recibimos cuando conseguimos el turno
     private var token: String? = null
 
-    // Inicia el menú principal
     fun start() {
-
         try {
             println("\n===== Tello Mission Control Hub =====")
 
-            // Primero solicitamos las credenciales
             if (!authenticate()) {
-                println("No se ha podido iniciar sesión")
+                println("No s'ha pogut iniciar sessió")
                 return
             }
 
             var option: String
-
             do {
-                println("\n========== MENÚ CLIENTE ==========")
-                println("1. Solicitar turno")
-                println("2. Enviar comando")
-                println("3. Consultar estado")
-                println("4. Liberar turno")
-                println("5. Desconectar")
-                print("Selecciona una opción: ")
+                processPendingNotifications()
 
-                option = scanner.nextLine()
+                println("\n========== MENÚ CLIENT ==========")
+                println("1. Sol·licitar torn")
+                println("2. Enviar comanda")
+                println("3. Consultar estat")
+                println("4. Alliberar torn")
+                println("5. Desconnectar")
+                print("Selecciona una opció: ")
 
+                option = scanner.nextLine().trim()
                 when (option) {
-
                     "1" -> requestTurn()
-
                     "2" -> sendCommand()
-
                     "3" -> getStatus()
-
                     "4" -> releaseTurn()
-
                     "5" -> disconnect()
-
-                    else -> println("Opción no válida")
+                    else -> println("Opció no vàlida")
                 }
-
             } while (option != "5" && client.isConnected())
-
         } finally {
             client.close()
         }
     }
 
-    // Envía las credenciales al Broker
     private fun authenticate(): Boolean {
-
-        print("Usuario: ")
-        val username = scanner.nextLine()
-
-        print("Contraseña: ")
+        print("Usuari: ")
+        val username = scanner.nextLine().trim()
+        print("Contrasenya: ")
         val password = scanner.nextLine()
 
-        val message = JsonObject()
-
-        message.addProperty("type", "AUTH")
-        message.addProperty("username", username)
-        message.addProperty("password", password)
-
+        val message = JsonObject().apply {
+            addProperty("type", "AUTH")
+            addProperty("username", username)
+            addProperty("password", password)
+        }
         client.send(message)
 
-        val response = waitForResponse(
-            setOf("AUTH_RESPONSE", "ERROR")
-        )
+        val response = waitForResponse(setOf("AUTH_RESPONSE", "ERROR")) ?: return false
+        val success = response.get("success")?.asBoolean ?: false
+        println(response.get("message")?.asString ?: "Sense resposta")
 
-        if (response == null) {
-            return false
+        if (success) {
+            client.markAuthenticated()
         }
-
-        val success = response
-            .get("success")
-            ?.asBoolean ?: false
-
-        println(response.get("message")?.asString ?: "Sin respuesta")
-
-        // Activa los PING automáticos para que el Broker no nos desconecte
-        if (success) client.markAuthenticated()
 
         return success
     }
 
-    // Solicita un turno de vuelo
     private fun requestTurn() {
-
-        val message = JsonObject()
-        message.addProperty("type", "REQUEST_TURN")
-
-        client.send(message)
-
-        val response = waitForResponse(
-            setOf("TURN_GRANTED", "QUEUE_UPDATE", "ERROR")
-        )
-
-        if (response == null) return
-
-        when (response.get("type").asString) {
-
-            "TURN_GRANTED" -> {
-                token = response.get("token").asString
-                println("¡Turno concedido!")
-                println("Token recibido correctamente")
-            }
-
-            "QUEUE_UPDATE" -> {
-                val position = response.get("position").asInt
-                println("Posición en la cola: $position")
-            }
-
-            "ERROR" -> showError(response)
+        client.send(JsonObject().apply { addProperty("type", "REQUEST_TURN") })
+        val response = waitForResponse(setOf("TURN_GRANTED", "QUEUE_UPDATE", "ERROR"))
+        if (response != null && response.get("type")?.asString != "TURN_GRANTED") {
+            processNotification(response)
         }
     }
 
-    // Envía una orden al dron
     private fun sendCommand() {
-
+        processPendingNotifications()
         val currentToken = token
-
         if (currentToken == null) {
-            println("No tienes un turno activo")
+            println("Encara no tens un torn actiu. Sol·licita'l o espera que et sigui concedit.")
             return
         }
 
-        println("\nComandos disponibles:")
-        println("takeoff")
-        println("land")
-        println("up")
-        println("down")
-        println("left")
-        println("right")
-        println("forward")
-        println("back")
-        println("stop")
+        println("Comandes: takeoff, land, stop, battery?, height?, up 20..500, down 20..500,")
+        println("          left 20..500, right 20..500, forward 20..500, back 20..500")
+        print("Introdueix la comanda: ")
+        val command = scanner.nextLine().trim()
 
-        print("Introduce el comando: ")
-        val command = scanner.nextLine()
+        client.send(JsonObject().apply {
+            addProperty("type", "COMMAND")
+            addProperty("token", currentToken)
+            addProperty("command", command)
+        })
 
-        val message = JsonObject()
-
-        message.addProperty("type", "COMMAND")
-        message.addProperty("token", currentToken)
-        message.addProperty("command", command)
-
-        client.send(message)
-
-        val response = waitForResponse(
-            setOf("COMMAND_RESPONSE", "ERROR")
-        )
-
+        val response = waitForResponse(setOf("COMMAND_RESPONSE", "ERROR"))
         if (response != null) {
-            println(response)
-            showError(response)
-        }
-    }
-
-    // Consulta el estado de la sesión
-    private fun getStatus() {
-
-        val message = JsonObject()
-        message.addProperty("type", "GET_STATUS")
-
-        client.send(message)
-
-        val response = waitForResponse(
-            setOf("STATUS_RESPONSE", "ERROR")
-        )
-
-        if (response != null) {
-            println("Estado recibido: $response")
-        }
-    }
-
-    // Libera el turno de vuelo
-    private fun releaseTurn() {
-
-        val currentToken = token
-
-        if (currentToken == null) {
-            println("No tienes ningún turno que liberar")
-            return
-        }
-
-        val message = JsonObject()
-
-        message.addProperty("type", "RELEASE_TURN")
-        message.addProperty("token", currentToken)
-
-        client.send(message)
-
-        val response = waitForResponse(
-            setOf("TURN_RELEASED", "ERROR")
-        )
-
-        if (response != null) {
-
-            println("Respuesta: $response")
-
-            if (response.get("success")?.asBoolean == true) {
-                token = null
-                println("Turno liberado correctamente")
+            if (response.get("type")?.asString == "COMMAND_RESPONSE") {
+                println("Resultat: ${response.get("message")?.asString}")
+                if (response.get("success")?.asBoolean == false) showError(response)
             } else {
                 showError(response)
             }
         }
     }
 
-    // Espera una respuesta concreta sin perder notificaciones
-    private fun waitForResponse(
-        expectedTypes: Set<String>
-    ): JsonObject? {
+    private fun getStatus() {
+        client.send(JsonObject().apply { addProperty("type", "GET_STATUS") })
+        val response = waitForResponse(setOf("STATUS_RESPONSE", "ERROR"))
+        if (response != null) println("Estat: $response")
+    }
 
-        while (client.isConnected()) {
-
-            val response = client.receive(15000) ?: return null
-
-            val type = response.get("type")?.asString ?: ""
-
-            if (type in expectedTypes) {
-                return response
-            }
-
-            when (type) {
-
-                "PONG" -> println("Heartbeat recibido")
-
-                "TOKEN_REVOKED" -> {
-                    token = null
-                    println("¡Tu turno ha sido revocado!")
-                    println(response)
-                }
-
-                "QUEUE_UPDATE" -> {
-                    println("Actualización de cola: $response")
-                }
-
-                "TELEMETRY" -> {
-                    println("Telemetría: $response")
-                }
-
-                "ERROR" -> {
-                    showError(response)
-                }
-
-                "CLIENT_ERROR" -> {
-                    println("Error de conexión: $response")
-                    return null
-                }
-
-                else -> println("Notificación recibida: $response")
-            }
+    private fun releaseTurn() {
+        val currentToken = token
+        if (currentToken == null) {
+            println("No tens cap torn per alliberar")
+            return
         }
 
+        client.send(JsonObject().apply {
+            addProperty("type", "RELEASE_TURN")
+            addProperty("token", currentToken)
+        })
+
+        val response = waitForResponse(setOf("TURN_RELEASED", "ERROR"))
+        if (response != null) {
+            if (response.get("type")?.asString == "TURN_RELEASED" &&
+                response.get("success")?.asBoolean == true
+            ) {
+                token = null
+                println("Torn alliberat. El dron completarà l'aterratge abans del següent torn.")
+            } else {
+                showError(response)
+            }
+        }
+    }
+
+    /** Espera una resposta sense perdre les notificacions asíncrones. */
+    private fun waitForResponse(
+        expectedTypes: Set<String>,
+        timeoutMs: Long = 15000
+    ): JsonObject? {
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000
+
+        while (client.isConnected()) {
+            val remainingMs = (deadline - System.nanoTime()) / 1_000_000
+            if (remainingMs <= 0) return null
+
+            val response = client.receive(minOf(remainingMs, 1000)) ?: continue
+            val type = response.get("type")?.asString ?: ""
+
+            if (type == "TURN_GRANTED") {
+                processNotification(response)
+                if (type in expectedTypes) return response
+                continue
+            }
+
+            if (type in expectedTypes) return response
+            processNotification(response)
+        }
         return null
     }
 
-    private fun showError(response: JsonObject) {
+    /** Processa notificacions que poden arribar mentre el menú espera l'usuari. */
+    private fun processPendingNotifications() {
+        while (true) {
+            val message = client.receive(0) ?: return
+            processNotification(message)
+        }
+    }
 
+    private fun processNotification(response: JsonObject) {
+        when (response.get("type")?.asString) {
+            "TURN_GRANTED" -> {
+                token = response.get("token")?.asString
+                println("Torn concedit. Token rebut correctament.")
+            }
+            "TOKEN_REVOKED" -> {
+                token = null
+                println("El torn ha estat revocat: ${response.get("reason")?.asString}")
+            }
+            "QUEUE_UPDATE" -> {
+                val position = response.get("position")?.asInt
+                if (position != null) println("Posició a la cua: $position")
+            }
+            "TELEMETRY" -> {
+                // La telemetria es rep en segon pla; no omplim la consola contínuament.
+            }
+            "PONG" -> Unit
+            "ERROR" -> showError(response)
+            "CLIENT_ERROR" -> println("Error de connexió: ${response.get("message")?.asString}")
+            "TURN_RELEASED" -> {
+                if (response.get("success")?.asBoolean == true) token = null
+            }
+            "BYE" -> println("Servidor ha confirmat la desconnexió")
+            else -> println("Notificació: $response")
+        }
+    }
+
+    private fun showError(response: JsonObject) {
         if (response.get("type")?.asString == "ERROR") {
             println(
-                "Error: ${response.get("code")?.asString} - " +
-                        "${response.get("message")?.asString}"
+                "Error ${response.get("code")?.asString}: " +
+                    (response.get("message")?.asString ?: "Error desconegut")
             )
         }
     }
 
-    // Desconexión voluntaria
     private fun disconnect() {
-
-        val message = JsonObject()
-        message.addProperty("type", "DISCONNECT")
-
-        client.send(message)
-
+        if (!client.isConnected()) return
+        client.send(JsonObject().apply { addProperty("type", "DISCONNECT") })
         val response = client.receive(3000)
-
-        println("Respuesta de desconexión: $response")
-
+        println("Resposta de desconnexió: $response")
         token = null
     }
 }

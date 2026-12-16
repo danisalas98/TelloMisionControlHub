@@ -10,14 +10,17 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.selects.select
 import model.CommandResult
 import model.TurnRequestResult
-import security.UserStore
+import security.PasswordData
+import security.PasswordHasher
 import javax.net.ssl.SSLSocket
 
 class ClientHandler(
     private val socket: SSLSocket,
     private val coordinator: BrokerCoordinator,
-    private val userStore: UserStore
+    private val users: Map<String, PasswordData>
 ) {
+
+    private val passwordHasher = PasswordHasher()
 
     // Client autenticat al coordinador
     private var client: BrokerClient? = null
@@ -260,7 +263,11 @@ class ClientHandler(
         }
 
         // Comprova l'usuari i la contrasenya
-        if (!userStore.authenticate(username, password)) {
+        val storedPassword = users[username]
+        val validCredentials = storedPassword != null &&
+                passwordHasher.verifyPassword(password, storedPassword)
+
+        if (!validCredentials) {
 
             send(
                 protocol.createMessage(
