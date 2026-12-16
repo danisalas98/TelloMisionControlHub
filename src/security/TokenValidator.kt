@@ -5,14 +5,7 @@ import java.util.UUID
 
 class TokenValidator {
 
-    /**
-     * Comprueba si un token es válido.
-     *
-     * @param token Token recibido del cliente.
-     * @param activeToken Token que actualmente gestiona el Broker.
-     * @param expiresAt Fecha y hora de expiración del turno.
-     * @param now Hora actual (permite realizar pruebas).
-     */
+    // Comprova si el token rebut és vàlid
     fun isValid(
         token: String,
         activeToken: UUID?,
@@ -20,24 +13,29 @@ class TokenValidator {
         now: Instant = Instant.now()
     ): Boolean {
 
-        // 1. Comprobar que existe un turno activo
+        // Comprova que existeixi un torn actiu
         if (activeToken == null || expiresAt == null) {
             return false
         }
 
-        // 2. Comprobar que el token recibido tiene formato UUID
+        // Intenta convertir el token rebut a UUID
         val receivedToken = try {
             UUID.fromString(token)
         } catch (e: IllegalArgumentException) {
             return false
         }
 
-        // 3. Comprobar que coincide con el token activo
+        // Comprova que el format de l'UUID sigui correcte
+        if (!receivedToken.toString().equals(token, ignoreCase = true)) {
+            return false
+        }
+
+        // Comprova que el token coincideixi amb el del pilot
         if (receivedToken != activeToken) {
             return false
         }
 
-        // 4. Comprobar que el turno no ha caducado
+        // Comprova que el torn no hagi caducat
         if (!now.isBefore(expiresAt)) {
             return false
         }
